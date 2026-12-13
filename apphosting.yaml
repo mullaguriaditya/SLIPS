@@ -1,0 +1,5 @@
+env:
+  - variable: FIREBASE_PROJECT_ID
+    value: slips-17567
+    availability:
+      - RUNTIME
