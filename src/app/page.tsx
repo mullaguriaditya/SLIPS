@@ -1,5 +1,5 @@
-import { HomeScreen } from "@/components/HomeScreen";
+import { ClientRouter } from "@/components/ClientRouter";
 
 export default function HomePage() {
-  return <HomeScreen />;
+  return <ClientRouter />;
 }

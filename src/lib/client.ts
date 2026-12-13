@@ -1,5 +1,7 @@
 "use client";
 
+import { getEdgeApiHeaders, getEdgeApiUrl } from "./supabase";
+
 export interface Session {
   code: string;
   playerId: string;
@@ -71,7 +73,12 @@ export class ApiError extends Error {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    const headers = new Headers(getEdgeApiHeaders());
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    res = await fetch(getEdgeApiUrl(url), {
+      ...init,
+      headers,
+    });
   } catch {
     throw new ApiError("Can't reach the server. Check your connection.", 0);
   }
@@ -88,7 +95,7 @@ const post = (body: unknown): RequestInit => ({
 
 export async function createRoom(name: string, slipName: string): Promise<Session> {
   const data = await request<Session>(
-    "/api/rooms",
+    "/rooms",
     post({ name, slipName }),
   );
   return data;
@@ -97,7 +104,7 @@ export async function createRoom(name: string, slipName: string): Promise<Sessio
 export async function joinRoom(code: string, name: string, slipName: string): Promise<Session> {
   const existing = loadSession(code);
   const data = await request<Session>(
-    `/api/rooms/${encodeURIComponent(code)}/join`,
+    `/rooms/${encodeURIComponent(code)}/join`,
     post({ name, slipName, token: existing?.token ?? null }),
   );
   return data;
@@ -105,7 +112,7 @@ export async function joinRoom(code: string, name: string, slipName: string): Pr
 
 export async function getRoomNames(code: string): Promise<RoomNames> {
   const data = await request<RoomNames>(
-    `/api/rooms/${encodeURIComponent(code)}/names`,
+    `/rooms/${encodeURIComponent(code)}/names`,
     { cache: "no-store" },
   );
   return data;
@@ -120,7 +127,7 @@ export type ActionBody =
 
 export function sendAction(session: Session, action: ActionBody) {
   return request<{ ok: true; closed: boolean }>(
-    `/api/rooms/${encodeURIComponent(session.code)}/action`,
+    `/rooms/${encodeURIComponent(session.code)}/action`,
     post({ ...action, playerId: session.playerId, token: session.token }),
   );
 }

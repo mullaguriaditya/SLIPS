@@ -13,7 +13,7 @@ import {
   scoreStack,
   secureRng,
   shuffle,
-} from "./logic";
+} from "./logic.ts";
 import {
   type Direction,
   type GameState,
@@ -21,7 +21,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   type Player,
-} from "./types";
+} from "./types.ts";
 
 export class GameError extends Error {
   status: number;

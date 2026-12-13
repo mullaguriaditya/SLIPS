@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -14,7 +13,15 @@ import { useRoomNames } from "@/lib/useRoomNames";
 import { getNameConflict, NameField } from "./NameField";
 
 /** Shown when you open a room link without a saved seat. */
-export function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Session) => void }) {
+export function JoinGate({
+  code,
+  onJoined,
+  onNavigateHome,
+}: {
+  code: string;
+  onJoined: (s: Session) => void;
+  onNavigateHome: () => void;
+}) {
   const [name, setName] = useState("");
   const [slipName, setSlipName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,9 +105,13 @@ export function JoinGate({ code, onJoined }: { code: string; onJoined: (s: Sessi
         >
           {busy ? "Joining…" : "Take a seat"}
         </button>
-        <Link href="/" className="text-center text-sm font-bold text-soft underline">
+        <button
+          type="button"
+          className="text-center text-sm font-bold text-soft underline"
+          onClick={onNavigateHome}
+        >
           Back to home
-        </Link>
+        </button>
       </form>
     </main>
   );

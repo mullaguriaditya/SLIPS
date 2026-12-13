@@ -3,7 +3,7 @@
  * to see. Other players' slips are never included (only counts), except for
  * hands that have been placed face-up on the stack.
  */
-import { canAnnounce, stackPoints } from "./logic";
+import { canAnnounce, stackPoints } from "./logic.ts";
 import {
   type Direction,
   type LastPass,
@@ -12,7 +12,7 @@ import {
   type GameState,
   type Phase,
   type Slip,
-} from "./types";
+} from "./types.ts";
 
 export interface PlayerView {
   id: string;

@@ -1,7 +1,7 @@
 # Slips
 
 A real-time multiplayer version of the children's card game **Slips** (a.k.a. "Set"), built with
-Next.js (App Router), TypeScript, Postgres or Firebase Firestore, and Server-Sent Events.
+Next.js, TypeScript, Supabase Edge Functions, Supabase Postgres, and Supabase Realtime.
 
 ## Rules implemented
 
@@ -21,46 +21,74 @@ Next.js (App Router), TypeScript, Postgres or Firebase Firestore, and Server-Sen
 
 | Concern | Where |
 | --- | --- |
-| Pure game logic (shuffle, deal, turn order, announce check, scoring) | `src/game/logic.ts`, `src/game/hand.ts` |
-| Pure state transitions + server-side validation | `src/game/engine.ts` |
-| Per-player secret-safe views (others' slips hidden) | `src/game/view.ts` |
-| Postgres/Firestore persistence, atomic mutations, presence, expiry | `src/server/rooms.ts` |
-| HTTP API | `src/app/api/rooms/**` |
-| Real-time push (SSE) with polling fallback | `events/route.ts`, `src/lib/useRoom.ts` |
+| Pure game logic and secret-safe player views | `src/game/` |
+| Static Next.js frontend | `src/app/`, `src/components/` |
+| Room API, validation, presence, and state transitions | `supabase/functions/slips-api/` |
+| Postgres room storage, concurrency, and expiry | `supabase/migrations/` |
+| Realtime change notifications and snapshot refresh | `src/lib/useRoom.ts` |
 
-The server is the single source of truth: clients only send intents (`pass`, `announce`, …) and render
-the view they are sent. Rooms live in Postgres or Firestore, so a dropped player can reopen the room
-link in the same browser to get their seat and slips back. Names are unique within each room. Presence
-is tracked per device; offline players are shown as such and the game waits for them. Rooms with no
-activity for `ROOM_TTL_MINUTES` (default 120) expire. Local memory storage is intended only for
-development and does not provide reliable shared persistence.
+Supabase stores the authoritative game state. Row-level security prevents client access to the
+rooms and presence tables; the Edge Function authenticates each player using their room token and
+returns only their own slips. Realtime messages contain a version notification only, never game
+state. The client fetches its own authorized view after each notification and polls as a fallback.
 
-Tables are created automatically on first use (`CREATE TABLE IF NOT EXISTS`), and are also described in
-`src/db/schema.ts` for `drizzle-kit push`.
+Firebase Hosting serves the exported static frontend. Room links are rewritten to the static app
+entry point, so arbitrary room codes work without a Next.js server. This project has no file-upload
+or media feature, so Supabase Storage is not required.
 
 ## Develop
 
 ```bash
-cp .env.example .env     # set DATABASE_URL
 npm install
+cp .env.example .env.local
+# Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local
 npm run dev
-npm test                 # unit tests: scoring, announce rule, turn order, engine rules
+npm test
 ```
 
-## Deploy to Render
+The public Supabase anon key is intended for browser use. Never put the Supabase service-role key
+or other server secrets in `NEXT_PUBLIC_*` variables or commit them.
 
-1. Push the project to a Git provider and create a Render Blueprint from the repository root.
-   The included `render.yaml` configures a free Node web service in Singapore.
-2. Create a Firestore database in Firebase project `slips-17567` if one does not already exist.
-   Choose its location carefully; Firestore database locations cannot be changed later.
-3. Give a service account Firestore access, then set `FIREBASE_SERVICE_ACCOUNT_JSON` as a secret
-   environment variable for the Render service. Never commit or share the service account JSON.
-   `FIREBASE_PROJECT_ID` is set by the Blueprint.
-4. Deploy and verify `/api/health` reports `"storage":"firestore"`.
+## Deploy
 
-Render's free service may sleep after inactivity and has ephemeral local storage. Firestore is
-therefore required for persistent multiplayer rooms. Free Render services are intended for hobby
-projects and testing, not production workloads.
+Prerequisites: access to the Supabase project `cyoipnwccyyttmpwqgfc` and Firebase project
+`slips-17567`, plus the Supabase and Firebase CLIs.
+
+1. Link the Supabase project, apply the database migration, and deploy the API:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref cyoipnwccyyttmpwqgfc
+   npx supabase db push
+   npx supabase secrets set ROOM_TTL_MINUTES=120
+   npx supabase functions deploy slips-api
+   ```
+
+2. In the Supabase project settings, copy the project URL and anon/publishable key to the build
+   environment. The URL is `https://cyoipnwccyyttmpwqgfc.supabase.co`.
+
+3. Build and deploy Firebase Hosting:
+
+   ```bash
+   $env:NEXT_PUBLIC_SUPABASE_URL="https://cyoipnwccyyttmpwqgfc.supabase.co"
+   $env:NEXT_PUBLIC_SUPABASE_ANON_KEY="<your Supabase anon key>"
+   npm run build
+   firebase deploy --only hosting --project slips-17567
+   ```
+
+   On macOS/Linux, use `export NAME=value` instead of PowerShell's `$env:NAME=value`.
+
+The Supabase Edge Function uses the platform-provided `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` secrets. Keep those server-side and never expose them in the frontend.
+Check the deployment with:
+
+```text
+https://cyoipnwccyyttmpwqgfc.supabase.co/functions/v1/slips-api/health
+```
+
+It should return `{"ok":true,"storage":"supabase"}`.
+
+The current Firebase Hosting site is [https://slips.web.app](https://slips.web.app).
 
 ## Accessibility
 

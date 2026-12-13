@@ -1,4 +1,4 @@
-import { SLIPS_PER_PLAYER, type Slip } from "./types";
+import { SLIPS_PER_PLAYER, type Slip } from "./types.ts";
 
 /**
  * Returns the name written on a complete set of four matching slips in this

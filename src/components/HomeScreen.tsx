@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -13,8 +12,11 @@ import {
 import { useRoomNames } from "@/lib/useRoomNames";
 import { getNameConflict, NameField } from "./NameField";
 
-export function HomeScreen() {
-  const router = useRouter();
+export function HomeScreen({
+  onNavigateToRoom,
+}: {
+  onNavigateToRoom: (code: string) => void;
+}) {
   const [mode, setMode] = useState<"create" | "join">("create");
   const [name, setName] = useState("");
   const [slipName, setSlipName] = useState("");
@@ -40,7 +42,7 @@ export function HomeScreen() {
           ? await createRoom(name, slipName)
           : await joinRoom(code, name, slipName);
       saveSession(session);
-      router.push(`/room/${session.code}`);
+      onNavigateToRoom(session.code);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
       setBusy(false);

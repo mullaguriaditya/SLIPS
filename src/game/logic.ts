@@ -2,21 +2,29 @@
  * Pure game logic for "Slips". No I/O, no randomness hidden inside:
  * anything random takes an injectable `Rng`.
  */
-import { randomInt } from "node:crypto";
-import { hasFourMatching } from "./hand";
+import { hasFourMatching } from "./hand.ts";
 import {
   type Direction,
   type Slip,
   MAX_PLAYERS,
   MIN_PLAYERS,
   SLIPS_PER_PLAYER,
-} from "./types";
+} from "./types.ts";
 
 /** Returns an integer in [0, maxExclusive). */
 export type Rng = (maxExclusive: number) => number;
 
 /** Cryptographically strong RNG used on the server so shuffles are fair. */
-export const secureRng: Rng = (max) => randomInt(0, max);
+export const secureRng: Rng = (max) => {
+  if (!Number.isSafeInteger(max) || max <= 0) throw new RangeError("max must be a positive integer");
+  const range = 0x1_0000_0000;
+  const limit = range - (range % max);
+  const value = new Uint32Array(1);
+  do {
+    globalThis.crypto.getRandomValues(value);
+  } while (value[0] >= limit);
+  return value[0] % max;
+};
 
 /** Fisher–Yates shuffle. Returns a new array. */
 export function shuffle<T>(items: readonly T[], rng: Rng = secureRng): T[] {
@@ -66,7 +74,7 @@ export function turnOrderFrom(start: number, count: number, direction: Direction
   return order;
 }
 
-export { hasFourMatching, matchingFourName } from "./hand";
+export { hasFourMatching, matchingFourName } from "./hand.ts";
 
 export type AnnounceCheck =
   | { ok: true }

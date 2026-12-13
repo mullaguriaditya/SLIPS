@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { clearSession, loadSession, type Session } from "@/lib/client";
 import { playCelebrate } from "@/lib/sound";
@@ -13,8 +11,13 @@ import { Results } from "./Results";
 import { Stacking } from "./Stacking";
 import { TopBar } from "./TopBar";
 
-export function RoomClient({ code }: { code: string }) {
-  const router = useRouter();
+export function RoomClient({
+  code,
+  onNavigateHome,
+}: {
+  code: string;
+  onNavigateHome: () => void;
+}) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -24,13 +27,15 @@ export function RoomClient({ code }: { code: string }) {
   }, [code]);
 
   if (!ready) return <Splash text="Opening the table…" />;
-  if (!session) return <JoinGate code={code} onJoined={setSession} />;
+  if (!session) {
+    return <JoinGate code={code} onJoined={setSession} onNavigateHome={onNavigateHome} />;
+  }
   return (
     <LiveRoom
       session={session}
       onLeft={() => {
         clearSession(code);
-        router.push("/");
+        onNavigateHome();
       }}
       onInvalid={() => {
         clearSession(code);
@@ -97,9 +102,13 @@ function LiveRoom({
           <p className="m-0 text-soft">
             The host closed the room, or it expired after a period of inactivity.
           </p>
-          <Link href="/" className="btn btn-primary" onClick={() => clearSession(session.code)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onLeft}
+          >
             Back to home
-          </Link>
+          </button>
         </div>
       </main>
     );

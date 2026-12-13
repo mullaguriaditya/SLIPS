@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { RoomView } from "@/game/view";
 import type { Session } from "./client";
+import { getEdgeApiHeaders, getEdgeApiUrl, getSupabaseClient } from "./supabase";
 
 export type ConnectionStatus = "connecting" | "live" | "reconnecting" | "closed" | "denied";
 
@@ -12,8 +13,8 @@ interface Packet {
 }
 
 /**
- * Subscribes to the live room stream (Server-Sent Events) with a polling
- * fallback, so the table keeps updating even on flaky networks.
+ * Receives Supabase Realtime change notifications and periodically fetches a
+ * player-specific snapshot. The database state itself is never broadcast.
  */
 export function useRoom(session: Session | null) {
   const [view, setView] = useState<RoomView | null>(null);
@@ -28,62 +29,55 @@ export function useRoom(session: Session | null) {
   useEffect(() => {
     if (!code || !pid || !token) return;
     let disposed = false;
-    let lastMessage = Date.now();
     const qs = `pid=${encodeURIComponent(pid)}&token=${encodeURIComponent(token)}`;
+    let refreshing = false;
 
     const apply = (packet: Packet) => {
-      lastMessage = Date.now();
       skew.current = packet.serverTime - Date.now();
       setView((prev) => (prev && prev.version > packet.view.version ? prev : packet.view));
       setStatus("live");
     };
 
-    const es = new EventSource(`/api/rooms/${code}/events?${qs}`);
-    es.onmessage = (e) => {
+    const refresh = async () => {
+      if (disposed || refreshing) return;
+      refreshing = true;
       try {
-        apply(JSON.parse(e.data) as Packet);
-      } catch {
-        /* ignore malformed packet */
-      }
-    };
-    es.onerror = () => {
-      if (!disposed) setStatus((s) => (s === "closed" || s === "denied" ? s : "reconnecting"));
-    };
-    es.addEventListener("closed", () => {
-      setStatus("closed");
-      es.close();
-    });
-    es.addEventListener("denied", () => {
-      setStatus("denied");
-      es.close();
-    });
-
-    // Fallback: if the stream goes quiet, fetch a snapshot.
-    const poll = window.setInterval(async () => {
-      if (disposed || Date.now() - lastMessage < 7000) return;
-      try {
-        const res = await fetch(`/api/rooms/${code}/state?${qs}`, { cache: "no-store" });
+        const res = await fetch(`${getEdgeApiUrl(`/rooms/${code}/state`)}?${qs}`, {
+          cache: "no-store",
+          headers: getEdgeApiHeaders(),
+        });
         if (res.status === 404) return setStatus("closed");
         if (res.status === 403) return setStatus("denied");
         if (res.ok) apply((await res.json()) as Packet);
+        else setStatus("reconnecting");
       } catch {
         setStatus((s) => (s === "closed" || s === "denied" ? s : "reconnecting"));
+      } finally {
+        refreshing = false;
       }
-    }, 4000);
+    };
+    const channel = getSupabaseClient()
+      .channel(`room:${code}`)
+      .on("broadcast", { event: "update" }, () => void refresh())
+      .subscribe((state) => {
+        if (state === "SUBSCRIBED") void refresh();
+        else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
+          setStatus((s) => (s === "closed" || s === "denied" ? s : "reconnecting"));
+        }
+      });
 
-    // Reconnect promptly when the tab comes back to the foreground.
+    void refresh();
+    const poll = window.setInterval(() => void refresh(), 4000);
     const onVisible = () => {
-      if (document.visibilityState === "visible" && es.readyState === EventSource.CLOSED) {
-        window.location.reload();
-      }
+      if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       disposed = true;
-      es.close();
       window.clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
+      void getSupabaseClient().removeChannel(channel);
     };
   }, [code, pid, token]);
 

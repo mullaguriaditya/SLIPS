@@ -1,0 +1,17 @@
+{
+  "hosting": {
+    "site": "slips",
+    "public": "out",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/room/**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

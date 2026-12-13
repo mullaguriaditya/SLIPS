@@ -4,6 +4,7 @@ out/
 .env*
 !.env.example
 .firebase/
+supabase/.temp/
 .vercel/
 coverage/
 *.tsbuildinfo
